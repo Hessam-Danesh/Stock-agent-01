@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-MODULE = Path(__file__).resolve().parents[1] / "technical_analysis.py"
+MODULE = Path(__file__).resolve().parent.parent / "technical_analysis.py"
 spec = importlib.util.spec_from_file_location("technical_analysis", MODULE)
 tech = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tech)

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Iran Stock Agent Android UI. Runs the v0.2.12 ranking engine locally; UI release 0.2.12."""
-import csv, os, sys, shutil, zipfile, threading, traceback, runpy, io, contextlib, importlib.util, json, re, sqlite3, sqlite3
+import csv, os, sys, shutil, zipfile, threading, traceback, runpy, io, contextlib, importlib.util, json, re, sqlite3, html
 from datetime import datetime, timezone
 from pathlib import Path
 from functools import partial
@@ -13,7 +13,6 @@ from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.label import Label
 from kivy.uix.button import Button
-from kivy.uix.spinner import Spinner, SpinnerOption
 from kivy.uix.textinput import TextInput
 from kivy.uix.popup import Popup
 from kivy.utils import platform
@@ -107,11 +106,6 @@ class ProgressCapture(io.StringIO):
         return super().flush()
 
 
-class PersianSpinnerOption(SpinnerOption):
-    font_name = FONT_NAME
-    halign = "right"
-
-
 class IranStockApp(App):
     def build(self):
         self.title = "ایجنت بورس ایران ۰.۲.۱۱"
@@ -151,11 +145,10 @@ class IranStockApp(App):
         root.add_widget(actions)
 
         filters = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-        self.sorter = Spinner(text=fa("امتیاز کل"), values=[fa(x) for x in SORTS.keys()], size_hint_x=.48, font_name=FONT_NAME, option_cls=PersianSpinnerOption)
-        self.sorter.bind(text=lambda *_: self.render_rows())
-        self.search = TextInput(hint_text=fa("جست‌وجوی نماد…"), multiline=False, size_hint_x=.52, font_name=FONT_NAME, halign="right")
+        self.sort_selection = "امتیاز کل"
+        self.search = TextInput(hint_text=fa("جست‌وجوی نماد…"), multiline=False, size_hint_x=1, font_name=FONT_NAME, halign="right")
         self.search.bind(text=lambda *_: self.render_rows())
-        filters.add_widget(self.sorter); filters.add_widget(self.search)
+        filters.add_widget(self.search)
         root.add_widget(filters)
 
         self.status = Label(text=fa("داده اولیه همراه اپلیکیشن است؛ برای مشاهده جدول رتبه‌بندی اجرا کنید."), size_hint_y=None, height=dp(30), halign="right", valign="middle", font_name=FONT_NAME)
@@ -219,7 +212,7 @@ class IranStockApp(App):
         popup.open()
 
     def select_sort(self, sort_name):
-        self.sorter.text = fa(sort_name)
+        self.sort_selection = sort_name
         self.render_rows()
 
     def export_excel(self):
@@ -262,7 +255,16 @@ class IranStockApp(App):
                 cells = []
                 for i, key in enumerate(keys):
                     col = chr(65+i) if i < 26 else "A"+chr(65+i-26)
-                    cells.append(xml_cell(item.get(key), rnum, col))
+                    if key == "pe_growth_ratio":
+                        pe = item.get("forward_pe_calculated") or item.get("market_pe_api")
+                        growth = item.get("net_income_growth_pct")
+                        try:
+                            value = float(pe) / float(growth) if pe not in (None, "") and growth not in (None, "") and float(growth) > 0 else None
+                        except Exception:
+                            value = None
+                    else:
+                        value = item.get(key)
+                    cells.append(xml_cell(value, rnum, col))
                 sheet_rows.append(f'<row r="{rnum}">' + ''.join(cells) + '</row>')
 
             sheet_xml = (
@@ -638,7 +640,7 @@ class IranStockApp(App):
     def render_rows(self):
         if not hasattr(self, "table"): return
         self.table.clear_widgets()
-        selected = next((k for k in SORTS if fa(k) == self.sorter.text), "امتیاز کل")
+        selected = getattr(self, "sort_selection", "امتیاز کل")
         key, desc = SORTS.get(selected, SORTS["امتیاز کل"])
         rows = list(self.rows)
         query = self.search.text.strip()
@@ -647,7 +649,12 @@ class IranStockApp(App):
             rows = [r for r in rows if q in (r.get("symbol") or "").replace("ي", "ی").replace("ك", "ک")]
         def sortval(r):
             try:
-                value = float(r[key]) if r.get(key) not in (None, "") else None
+                if key == "pe_growth_ratio":
+                    pe = r.get("forward_pe_calculated") or r.get("market_pe_api")
+                    growth = r.get("net_income_growth_pct")
+                    value = float(pe) / float(growth) if pe not in (None, "") and growth not in (None, "") and float(growth) > 0 else None
+                else:
+                    value = float(r[key]) if r.get(key) not in (None, "") else None
                 if value is None or value != value: return (1, 0.0)
                 return (0, -value if desc else value)
             except Exception: return (1, 0.0)
