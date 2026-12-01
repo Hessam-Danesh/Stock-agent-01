@@ -108,6 +108,30 @@ class ProgressCapture(io.StringIO):
 
 class IranStockApp(App):
     def build(self):
+        try:
+            return self._build_impl()
+        except Exception:
+            diagnostic = traceback.format_exc()
+            try:
+                error_path = Path(self.user_data_dir) / "startup_error.txt"
+                error_path.parent.mkdir(parents=True, exist_ok=True)
+                error_path.write_text(diagnostic, encoding="utf-8")
+            except Exception:
+                pass
+
+            root = BoxLayout(orientation="vertical", padding=dp(12))
+            label = Label(
+                text="STARTUP ERROR\\n\\n" + diagnostic,
+                font_size=dp(12),
+                halign="left",
+                valign="top",
+                color=(1, 0.35, 0.35, 1),
+            )
+            label.bind(size=lambda w, *_: setattr(w, "text_size", w.size))
+            root.add_widget(label)
+            return root
+
+    def _build_impl(self):
         self.title = "ایجنت بورس ایران ۰.۲.۱۱"
         self.base = Path(self.user_data_dir)
         self.project = self.base / "project"
