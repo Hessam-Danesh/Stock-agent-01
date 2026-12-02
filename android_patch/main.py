@@ -353,9 +353,11 @@ class IranStockApp(App):
         except Exception as e:
             msg = "خطا در خروجی اکسل:\n" + str(e)
 
-        popup = Popup(title=fa("خروجی Excel"),
-                      content=Label(text=msg, font_name=FONT_NAME),
-                      size_hint=(.90, .40))
+        message_label = Label(text=fa(msg), font_name=FONT_NAME,
+                              halign="right", valign="middle")
+        message_label.bind(size=lambda w, *_: setattr(w, "text_size", w.size))
+        popup = Popup(title=fa("خروجی Excel"), content=message_label,
+                      size_hint=(.92, .42), title_font=FONT_NAME)
         popup.open()
 
     def _install_fonts(self):
@@ -565,11 +567,25 @@ class IranStockApp(App):
 
     def update_market_and_rank(self):
         self._check_db()
-        self._run("market_update.py")
-        # One most-recent open session is fetched incrementally; holiday dates are skipped by the collector.
-        self._run("bulk_history_update.py")
-        self._run("technical_analysis.py")
-        return self.rank()
+        self.progress_from_worker("مرحله ۱/۴: دریافت اطلاعات لحظه‌ای بازار از TSETMC")
+        market_log = self._run("market_update.py")
+        if "UPDATE FAILED:" in market_log or "Traceback" in market_log:
+            raise RuntimeError("دریافت اطلاعات بازار ناموفق بود:\n" + market_log[-1800:])
+
+        self.progress_from_worker("مرحله ۲/۴: دریافت و تکمیل تاریخچه قیمت نمادها")
+        history_log = self._run("bulk_history_update.py")
+        if "Traceback" in history_log:
+            raise RuntimeError("به‌روزرسانی تاریخچه قیمت با خطا روبه‌رو شد:\n" + history_log[-1800:])
+
+        self.progress_from_worker("مرحله ۳/۴: محاسبه شاخص‌های تحلیل تکنیکال")
+        technical_log = self._run("technical_analysis.py")
+        if "Traceback" in technical_log:
+            raise RuntimeError("تحلیل تکنیکال با خطا روبه‌رو شد:\n" + technical_log[-1800:])
+
+        self.progress_from_worker("مرحله ۴/۴: محاسبه امتیازها و رتبه‌بندی همه نمادها")
+        result = self.rank()
+        self.progress_from_worker("به‌روزرسانی بازار و تحلیل به پایان رسید.")
+        return "دریافت بازار، تاریخچه، تحلیل تکنیکال و رتبه‌بندی پایان یافت. " + result
 
     def update_codal(self):
         """Fresh Codal reports first; old archive is a small resumable backfill."""
@@ -670,17 +686,33 @@ class IranStockApp(App):
         if query:
             q = query.replace("ي", "ی").replace("ك", "ک")
             rows = [r for r in rows if q in (r.get("symbol") or "").replace("ي", "ی").replace("ك", "ک")]
-        def sortval(r):
+        def numeric(value):
+            if value is None:
+                return None
+            raw = str(value).strip().replace(",", "").replace("٬", "")
+            if not raw or raw in ("—", "-", "None", "null"):
+                return None
+            trans = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
             try:
-                if key == "pe_growth_ratio":
-                    pe = r.get("forward_pe_calculated") or r.get("market_pe_api")
-                    growth = r.get("net_income_growth_pct")
-                    value = float(pe) / float(growth) if pe not in (None, "") and growth not in (None, "") and float(growth) > 0 else None
-                else:
-                    value = float(r[key]) if r.get(key) not in (None, "") else None
-                if value is None or value != value: return (1, 0.0)
-                return (0, -value if desc else value)
-            except Exception: return (1, 0.0)
+                number = float(raw.translate(trans))
+                return number if number == number and abs(number) != float("inf") else None
+            except Exception:
+                return None
+
+        def sortval(r):
+            if key == "pe_growth_ratio":
+                pe = numeric(r.get("forward_pe_calculated")) or numeric(r.get("market_pe_api"))
+                growth = numeric(r.get("net_income_growth_pct"))
+                value = pe / growth if pe is not None and growth is not None and growth > 0 else None
+            elif key == "score":
+                value = next((numeric(r.get(k)) for k in ("score", "total_score", "overall_score", "final_score")
+                              if numeric(r.get(k)) is not None), None)
+            else:
+                value = numeric(r.get(key))
+            if value is None:
+                return (1, 0.0)
+            return (0, -value if desc else value)
+
         rows.sort(key=sortval)
         self.display_rows = list(rows)
         for _, title in COLUMNS:
