@@ -385,7 +385,6 @@ class IranStockApp(App):
             fn_regular=str(regular),
             fn_bold=str(bold) if bold.is_file() else str(regular),
         )
-        PersianSpinnerOption.font_name = FONT_NAME
 
     def _install_project_assets(self):
         """Install Python scripts from a ZIP asset that survives p4a byte-compilation.
