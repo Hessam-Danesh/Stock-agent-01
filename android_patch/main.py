@@ -219,50 +219,55 @@ class IranStockApp(App):
         self.select_sort(sort_name)
 
     def show_info_menu(self):
-        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(8))
+        # ارتفاع پنجره بر اساس مجموع ارتفاع دکمه‌ها، فاصله‌ها و حاشیه‌ها
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10),
+                        size_hint_y=None)
+        box.bind(minimum_height=box.setter("height"))
         popup = Popup(title=fa("دریافت اطلاعات"), content=box,
-                      size_hint=(.88, .40), title_font=FONT_NAME)
+                      size_hint=(.90, None), title_font=FONT_NAME)
         options = [
-            ("", None),  # دکمه خالی در جایگاه اول
             ("به‌روزرسانی بازار و تحلیل", self.update_market_and_rank),
             ("دریافت گزارش‌های کدال", self.update_codal),
         ]
         for label, fn in options:
             b = Button(text=fa(label), font_name=FONT_NAME,
-                       size_hint_y=None, height=dp(48))
-            if fn is not None:
-                b.bind(on_release=lambda instance, p=popup, label=label, f=fn:
-                       self._menu_action(p, label, f))
+                       size_hint=(1, None), height=dp(54))
+            b.bind(on_release=lambda instance, p=popup, label=label, f=fn:
+                   self._menu_action(p, label, f))
             box.add_widget(b)
         close = Button(text=fa("بستن"), font_name=FONT_NAME,
-                      size_hint_y=None, height=dp(42))
+                       size_hint=(1, None), height=dp(48))
         close.bind(on_release=popup.dismiss)
         box.add_widget(close)
+        popup.height = dp(len(options) * 54 + 48 + len(options) * 8 + 20 + 52)  # دکمه‌ها + فاصله‌ها + حاشیه + عنوان
         popup.open()
 
     def show_rank_menu(self):
-        box = BoxLayout(orientation="vertical", spacing=dp(5), padding=dp(8))
+        # پنجره با ارتفاع محاسبه‌شده؛ همه گزینه‌ها در محدوده قابل‌مشاهده قرار می‌گیرند
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10),
+                        size_hint_y=None)
+        box.bind(minimum_height=box.setter("height"))
         popup = Popup(title=fa("رتبه‌بندی"), content=box,
-                      size_hint=(.90, .65), title_font=FONT_NAME)
+                      size_hint=(.90, None), title_font=FONT_NAME)
         options = [
-            ("", "__blank__"),
             ("امتیاز کل", "امتیاز کل"),
             ("اجرای رتبه‌بندی کامل", "__full__"),
         ] + [(x, x) for x in SORTS if x != "امتیاز کل"]
         for label, sort_name in options:
             b = Button(text=fa(label), font_name=FONT_NAME,
-                      size_hint_y=None, height=dp(46))
+                       size_hint=(1, None), height=dp(54))
             if sort_name == "__full__":
                 b.bind(on_release=lambda instance, p=popup:
                        self._menu_action(p, "اجرای رتبه‌بندی کامل", self.rank))
-            elif sort_name != "__blank__":
+            else:
                 b.bind(on_release=lambda instance, p=popup, x=sort_name:
                        self._select_sort_action(p, x))
             box.add_widget(b)
         close = Button(text=fa("بستن"), font_name=FONT_NAME,
-                      size_hint_y=None, height=dp(40))
+                       size_hint=(1, None), height=dp(48))
         close.bind(on_release=popup.dismiss)
         box.add_widget(close)
+        popup.height = dp(len(options) * 54 + 48 + len(options) * 8 + 20 + 52)  # دکمه‌ها + فاصله‌ها + حاشیه + عنوان
         popup.open()
 
     def select_sort(self, sort_name):
