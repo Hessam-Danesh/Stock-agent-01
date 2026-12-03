@@ -197,6 +197,27 @@ class IranStockApp(App):
         return root
 
 
+    def _diag_log(self, message):
+        try:
+            path = self.base / "ui_diagnostics.log"
+            stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            with path.open("a", encoding="utf-8") as fp:
+                fp.write(f"[{stamp}] {message}\n")
+        except Exception:
+            pass
+
+    def _menu_action(self, popup, label, fn):
+        self._diag_log(f"MENU_CLICK: {label}; busy={self.busy}")
+        self.set_status(f"انتخاب شد: {label}")
+        popup.dismiss()
+        if fn is not None:
+            self.run_async(fn, action_name=label)
+
+    def _select_sort_action(self, popup, sort_name):
+        self._diag_log(f"SORT_CLICK: {sort_name}; rows={len(self.rows)}")
+        popup.dismiss()
+        self.select_sort(sort_name)
+
     def show_info_menu(self):
         box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(8))
         popup = Popup(title=fa("دریافت اطلاعات"), content=box,
@@ -210,7 +231,8 @@ class IranStockApp(App):
             b = Button(text=fa(label), font_name=FONT_NAME,
                        size_hint_y=None, height=dp(48))
             if fn is not None:
-                b.bind(on_release=lambda instance, f=fn: (popup.dismiss(), self.run_async(f)))
+                b.bind(on_release=lambda instance, p=popup, label=label, f=fn:
+                       self._menu_action(p, label, f))
             box.add_widget(b)
         close = Button(text=fa("بستن"), font_name=FONT_NAME,
                       size_hint_y=None, height=dp(42))
@@ -231,9 +253,11 @@ class IranStockApp(App):
             b = Button(text=fa(label), font_name=FONT_NAME,
                       size_hint_y=None, height=dp(46))
             if sort_name == "__full__":
-                b.bind(on_release=lambda instance: (popup.dismiss(), self.run_async(self.rank)))
+                b.bind(on_release=lambda instance, p=popup:
+                       self._menu_action(p, "اجرای رتبه‌بندی کامل", self.rank))
             elif sort_name != "__blank__":
-                b.bind(on_release=lambda instance, x=sort_name: (popup.dismiss(), self.select_sort(x)))
+                b.bind(on_release=lambda instance, p=popup, x=sort_name:
+                       self._select_sort_action(p, x))
             box.add_widget(b)
         close = Button(text=fa("بستن"), font_name=FONT_NAME,
                       size_hint_y=None, height=dp(40))
@@ -242,8 +266,10 @@ class IranStockApp(App):
         popup.open()
 
     def select_sort(self, sort_name):
+        self._diag_log(f"SELECT_SORT: {sort_name}; rows={len(self.rows)}")
         self.sort_selection = sort_name
         self.render_rows()
+        self.set_status(f"مرتب‌سازی بر اساس {sort_name} انجام شد؛ تعداد نمادها: {len(getattr(self, 'display_rows', []))}")
 
     def export_excel(self):
         try:
@@ -457,18 +483,32 @@ class IranStockApp(App):
         # Always marshal Kivy widget changes to the main/UI thread.
         Clock.schedule_once(lambda _dt, m=str(message): self.set_progress(m), 0)
 
-    def run_async(self, fn):
-        if self.busy: return
+    def run_async(self, fn, action_name=None):
+        name = action_name or getattr(fn, "__name__", "unknown")
+        self._diag_log(f"RUN_ASYNC_REQUEST: {name}; busy={self.busy}")
+        if self.busy:
+            self.set_status("عملیات دیگری هنوز در حال اجراست؛ ابتدا پایان آن را بررسی کنید.")
+            self._diag_log(f"RUN_ASYNC_BLOCKED_BUSY: {name}")
+            return
         self.busy = True
-        self.set_status("در حال اجرا… لطفاً برنامه را نبندید.")
+        self.set_status(f"شروع عملیات: {name}")
+        self._diag_log(f"WORKER_START: {name}")
         def work():
             try:
                 msg = fn()
+                self._diag_log(f"WORKER_SUCCESS: {name}; result={str(msg)[:500]}")
                 Clock.schedule_once(lambda *_: self._finish(msg, None), 0)
             except Exception as e:
                 detail = f"{e}\n{traceback.format_exc()[-1800:]}"
+                self._diag_log(f"WORKER_ERROR: {name}; {detail[-1200:]}")
                 Clock.schedule_once(lambda *_: self._finish(None, detail), 0)
-        threading.Thread(target=work, daemon=True).start()
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except Exception as e:
+            self.busy = False
+            self._diag_log(f"THREAD_START_ERROR: {name}; {e}")
+            self.set_status(f"خطا در شروع عملیات: {e}")
+            raise
 
     def _finish(self, msg, err):
         self.busy = False
