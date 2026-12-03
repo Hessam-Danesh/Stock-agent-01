@@ -202,13 +202,15 @@ class IranStockApp(App):
         popup = Popup(title=fa("دریافت اطلاعات"), content=box,
                       size_hint=(.88, .40), title_font=FONT_NAME)
         options = [
+            ("", None),  # دکمه خالی در جایگاه اول
             ("به‌روزرسانی بازار و تحلیل", self.update_market_and_rank),
             ("دریافت گزارش‌های کدال", self.update_codal),
         ]
         for label, fn in options:
             b = Button(text=fa(label), font_name=FONT_NAME,
                        size_hint_y=None, height=dp(48))
-            b.bind(on_release=lambda instance, f=fn: (popup.dismiss(), self.run_async(f)))
+            if fn is not None:
+                b.bind(on_release=lambda instance, f=fn: (popup.dismiss(), self.run_async(f)))
             box.add_widget(b)
         close = Button(text=fa("بستن"), font_name=FONT_NAME,
                       size_hint_y=None, height=dp(42))
@@ -220,13 +222,17 @@ class IranStockApp(App):
         box = BoxLayout(orientation="vertical", spacing=dp(5), padding=dp(8))
         popup = Popup(title=fa("رتبه‌بندی"), content=box,
                       size_hint=(.90, .65), title_font=FONT_NAME)
-        options = [("اجرای رتبه‌بندی کامل", None)] + [(x, x) for x in SORTS]
+        options = [
+            ("", "__blank__"),
+            ("امتیاز کل", "امتیاز کل"),
+            ("اجرای رتبه‌بندی کامل", "__full__"),
+        ] + [(x, x) for x in SORTS if x != "امتیاز کل"]
         for label, sort_name in options:
             b = Button(text=fa(label), font_name=FONT_NAME,
                       size_hint_y=None, height=dp(46))
-            if sort_name is None:
+            if sort_name == "__full__":
                 b.bind(on_release=lambda instance: (popup.dismiss(), self.run_async(self.rank)))
-            else:
+            elif sort_name != "__blank__":
                 b.bind(on_release=lambda instance, x=sort_name: (popup.dismiss(), self.select_sort(x)))
             box.add_widget(b)
         close = Button(text=fa("بستن"), font_name=FONT_NAME,
